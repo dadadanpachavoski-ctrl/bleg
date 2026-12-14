@@ -324,7 +324,7 @@ export function renderOverlay(
     }
   }
 
-  // 3. Slingshot Aiming, Orbit Preview & Predicted Gravitational Trajectory
+  // 3. Slingshot Aiming & Predicted Gravitational Trajectory
   if (slingshot.active) {
     const startScr = worldToScreen(
       slingshot.startWorldX,
@@ -344,55 +344,6 @@ export function renderOverlay(
     const meta = BODY_TYPE_META[launchType];
 
     ctx.save();
-
-    if (slingshot.orbitPreview) {
-      const oc = worldToScreen(
-        slingshot.orbitPreview.cx,
-        slingshot.orbitPreview.cy,
-        camera,
-        width,
-        height
-      );
-      const rPx = slingshot.orbitPreview.r * camera.zoom;
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.48)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(oc.x, oc.y, rPx, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Orbit tangent vector arrow
-      const ang = Math.atan2(slingshot.startWorldY - slingshot.orbitPreview.cy, slingshot.startWorldX - slingshot.orbitPreview.cx);
-      const tx = -Math.sin(ang);
-      const ty = Math.cos(ang);
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(startScr.x, startScr.y);
-      ctx.lineTo(startScr.x + tx * 34, startScr.y + ty * 34);
-      ctx.stroke();
-
-      ctx.fillStyle = `${meta.color}40`;
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 1.75;
-      ctx.beginPath();
-      ctx.arc(startScr.x, startScr.y, ghostR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = '500 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#6ee7b7';
-      ctx.textAlign = 'left';
-      ctx.fillText(
-        `ORBIT · ${slingshot.orbitPreview.targetName}`,
-        startScr.x + ghostR + 10,
-        startScr.y - 6
-      );
-
-      ctx.restore();
-      return;
-    }
 
     // Predicted future gravitational trajectory arc + step tick markers
     if (slingshot.predictedPath.length > 1) {

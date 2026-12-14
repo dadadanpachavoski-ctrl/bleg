@@ -11,16 +11,15 @@ import {
   SHOCKWAVE_VERT_SHADER,
   STARFIELD_FRAG_SHADER,
 } from './shaders';
-import { BodyType, CRUST_BINS, CameraState, MAX_CRATERS, SimulationState } from './types';
+import { BodyType, CRUST_BINS, CameraState, SimulationState } from './types';
 
 const BODY_INSTANCE_FLOATS = 29;
-const PARTICLE_INSTANCE_FLOATS = 13;
+const PARTICLE_INSTANCE_FLOATS = 12;
 const SHOCKWAVE_INSTANCE_FLOATS = 9;
 const MAX_BODY_INSTANCES = 256;
-const MAX_PARTICLE_INSTANCES = 2048;
+const MAX_PARTICLE_INSTANCES = 1536;
 const MAX_SHOCKWAVE_INSTANCES = 128;
 const NOISE_TEX_SIZE = 256;
-const CRATER_TEX_WIDTH = MAX_CRATERS * 2;
 
 interface RenderTarget {
   fbo: WebGLFramebuffer;
@@ -185,10 +184,8 @@ export class PlanetaryWebGLRenderer {
   private bodyInstanceVbo: WebGLBuffer;
   private bodyData = new Float32Array(MAX_BODY_INSTANCES * BODY_INSTANCE_FLOATS);
   private crustTex: WebGLTexture;
-  private craterTex: WebGLTexture;
   private noiseTex: WebGLTexture;
   private crustBytes = new Uint8Array(MAX_BODY_INSTANCES * CRUST_BINS * 4);
-  private craterBytes = new Uint8Array(MAX_BODY_INSTANCES * CRATER_TEX_WIDTH * 4);
   private bodyUniforms: {
     res: WebGLUniformLocation | null;
     cam: WebGLUniformLocation | null;
@@ -196,7 +193,6 @@ export class PlanetaryWebGLRenderer {
     time: WebGLUniformLocation | null;
     starPos: WebGLUniformLocation | null;
     crustTex: WebGLUniformLocation | null;
-    craterTex: WebGLUniformLocation | null;
     noiseTex: WebGLUniformLocation | null;
     toneMap: WebGLUniformLocation | null;
     quality: WebGLUniformLocation | null;
@@ -332,8 +328,8 @@ export class PlanetaryWebGLRenderer {
 
     this.crustTex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.crustTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(
@@ -341,24 +337,6 @@ export class PlanetaryWebGLRenderer {
       0,
       gl.RGBA8,
       CRUST_BINS,
-      MAX_BODY_INSTANCES,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      null
-    );
-
-    this.craterTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.craterTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA8,
-      CRATER_TEX_WIDTH,
       MAX_BODY_INSTANCES,
       0,
       gl.RGBA,
@@ -392,7 +370,6 @@ export class PlanetaryWebGLRenderer {
       time: gl.getUniformLocation(this.bodyProgram, 'uTime'),
       starPos: gl.getUniformLocation(this.bodyProgram, 'uStarPos'),
       crustTex: gl.getUniformLocation(this.bodyProgram, 'uCrustTex'),
-      craterTex: gl.getUniformLocation(this.bodyProgram, 'uCraterTex'),
       noiseTex: gl.getUniformLocation(this.bodyProgram, 'uNoiseTex'),
       toneMap: gl.getUniformLocation(this.bodyProgram, 'uToneMapInShader'),
       quality: gl.getUniformLocation(this.bodyProgram, 'uQuality'),
@@ -425,7 +402,6 @@ export class PlanetaryWebGLRenderer {
     addPartAttrib(7, 1, 7);
     addPartAttrib(8, 3, 8);
     addPartAttrib(9, 1, 11);
-    addPartAttrib(10, 1, 12);
 
     this.partUniforms = {
       res: gl.getUniformLocation(this.partProgram, 'uResolution'),
@@ -606,12 +582,12 @@ export class PlanetaryWebGLRenderer {
       const padMargin =
         b.radius *
         (b.type === 5 || (b.type >= 12 && b.type <= 14)
-          ? 3.50
+          ? 3.40
           : b.type === 6 || b.type === 9 || b.type === 15 || b.type === 16 || b.type === 17
             ? 2.70
             : b.type >= 20
               ? 2.10
-              : 1.58);
+              : 1.56);
       if (
         b.x + padMargin < viewMinX ||
         b.x - padMargin > viewMaxX ||
@@ -668,28 +644,6 @@ export class PlanetaryWebGLRenderer {
         this.crustBytes[pIdx + 2] = bByte;
         this.crustBytes[pIdx + 3] = aByte;
       }
-
-      // Upload up to 8 true 3D crater stamps (2 texels per crater)
-      const cRowBase = rowIdx * CRATER_TEX_WIDTH * 4;
-      const numCraters = Math.min(MAX_CRATERS, b.craters.length);
-      for (let c = 0; c < MAX_CRATERS; c++) {
-        const cIdx = cRowBase + c * 8;
-        if (c < numCraters) {
-          const cr = b.craters[c];
-          this.craterBytes[cIdx + 0] = Math.max(0, Math.min(255, Math.round((cr.lx * 0.5 + 0.5) * 255)));
-          this.craterBytes[cIdx + 1] = Math.max(0, Math.min(255, Math.round((cr.ly * 0.5 + 0.5) * 255)));
-          this.craterBytes[cIdx + 2] = Math.max(0, Math.min(255, Math.round((cr.lz * 0.5 + 0.5) * 255)));
-          this.craterBytes[cIdx + 3] = Math.max(1, Math.min(255, Math.round((cr.radius / 0.80) * 255)));
-
-          this.craterBytes[cIdx + 4] = Math.max(0, Math.min(255, Math.round((cr.depth / 0.60) * 255)));
-          this.craterBytes[cIdx + 5] = Math.max(0, Math.min(255, Math.round(Math.min(1, cr.heat * 0.5) * 255)));
-          this.craterBytes[cIdx + 6] = Math.max(0, Math.min(255, Math.round(Math.min(1, cr.age / 30) * 255)));
-          this.craterBytes[cIdx + 7] = 255;
-        } else {
-          this.craterBytes[cIdx + 3] = 0;
-          this.craterBytes[cIdx + 7] = 0;
-        }
-      }
     }
 
     if (visibleBodies > 0) {
@@ -711,24 +665,8 @@ export class PlanetaryWebGLRenderer {
         gl.UNSIGNED_BYTE,
         this.crustBytes.subarray(0, visibleBodies * CRUST_BINS * 4)
       );
-
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, this.craterTex);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        0,
-        0,
-        CRATER_TEX_WIDTH,
-        visibleBodies,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        this.craterBytes.subarray(0, visibleBodies * CRATER_TEX_WIDTH * 4)
-      );
-
       gl.uniform1i(this.bodyUniforms.crustTex, 0);
       gl.uniform1i(this.bodyUniforms.noiseTex, 1);
-      gl.uniform1i(this.bodyUniforms.craterTex, 2);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, this.bodyInstanceVbo);
       gl.bufferSubData(
@@ -784,7 +722,6 @@ export class PlanetaryWebGLRenderer {
       this.partData[o + 10] = p.b;
       this.partData[o + 11] =
         p.kind === 0 ? Math.min(5.2, 1.2 + Math.hypot(p.vx, p.vy) * 0.018) : p.aspect;
-      this.partData[o + 12] = Math.min(1, t);
     }
 
     if (visibleParts > 0) {
@@ -946,7 +883,6 @@ export class PlanetaryWebGLRenderer {
     gl.deleteBuffer(this.partInstanceVbo);
     gl.deleteBuffer(this.shockInstanceVbo);
     gl.deleteTexture(this.crustTex);
-    gl.deleteTexture(this.craterTex);
     gl.deleteTexture(this.noiseTex);
     gl.deleteVertexArray(this.starVao);
     gl.deleteVertexArray(this.bodyVao);

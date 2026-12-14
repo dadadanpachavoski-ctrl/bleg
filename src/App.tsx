@@ -28,7 +28,6 @@ import {
   computeBodyHabitability,
   computeBodyMass,
   computeBodyTempK,
-  computeCircularOrbit,
   createBody,
   createPreset,
   detonateBody,
@@ -160,7 +159,6 @@ function computeTelemetry(
     heatScalar: Math.min(1, (body.heat + body.hotSpotIntensity * 0.45) / 1.5),
     deformationPct,
     fracturePct: Math.round(body.fracture * 100),
-    cratersCount: body.craters.length,
     lifePct: hab.pct,
     lifeStatus: hab.status,
     color: meta.color,
@@ -195,7 +193,6 @@ export default function App() {
     currWorldY: 0,
     predictedPath: [],
     impactPoint: null,
-    orbitPreview: null,
   });
 
   // React UI state
@@ -453,26 +450,12 @@ export default function App() {
 
       if (e.key === 'e' || e.key === 'E') {
         e.preventDefault();
-        if (!keysHeldRef.current.has('KeyE')) {
-          keysHeldRef.current.add('KeyE');
-          if (!e.repeat) handleZoomButton(1.12);
-        }
+        keysHeldRef.current.add('KeyE');
+        handleZoomButton(1.15);
       } else if (e.key === 'q' || e.key === 'Q') {
         e.preventDefault();
-        if (!keysHeldRef.current.has('KeyQ')) {
-          keysHeldRef.current.add('KeyQ');
-          if (!e.repeat) handleZoomButton(1 / 1.12);
-        }
-      } else if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-        keysHeldRef.current.add('PanUp');
-      } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
-        keysHeldRef.current.add('PanDown');
-      } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
-        keysHeldRef.current.add('PanLeft');
-      } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
-        keysHeldRef.current.add('PanRight');
-      } else if (e.key === 'Shift') {
-        keysHeldRef.current.add('Shift');
+        keysHeldRef.current.add('KeyQ');
+        handleZoomButton(1 / 1.15);
       } else if (e.code === 'Space') {
         e.preventDefault();
         setPaused((p) => !p);
@@ -486,10 +469,6 @@ export default function App() {
         setShowGrid((g) => !g);
       } else if (e.key === 'l' || e.key === 'L') {
         setShowLabels((l) => !l);
-      } else if (e.key === 't' || e.key === 'T') {
-        handleToggleTrails();
-      } else if (e.key === 'x' || e.key === 'X') {
-        handleShatterSelected();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         handleDeleteSelected();
       }
@@ -500,32 +479,16 @@ export default function App() {
         keysHeldRef.current.delete('KeyE');
       } else if (e.key === 'q' || e.key === 'Q') {
         keysHeldRef.current.delete('KeyQ');
-      } else if (e.code === 'KeyW' || e.code === 'ArrowUp') {
-        keysHeldRef.current.delete('PanUp');
-      } else if (e.code === 'KeyS' || e.code === 'ArrowDown') {
-        keysHeldRef.current.delete('PanDown');
-      } else if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
-        keysHeldRef.current.delete('PanLeft');
-      } else if (e.code === 'KeyD' || e.code === 'ArrowRight') {
-        keysHeldRef.current.delete('PanRight');
-      } else if (e.key === 'Shift') {
-        keysHeldRef.current.delete('Shift');
       }
-    };
-
-    const onBlur = () => {
-      keysHeldRef.current.clear();
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
     };
-  }, [handleDeleteSelected, handleResetView, handleShatterSelected, handleToggleTrails, handleZoomButton]);
+  }, [handleDeleteSelected, handleResetView, handleZoomButton]);
 
   // Main WebGL2 + Simulation + 2D Overlay Loop
   useEffect(() => {
@@ -624,7 +587,7 @@ export default function App() {
         stepSimulation(sim, rawDt * speedRef.current, trailsRef.current, showToast);
       }
 
-      // Smooth continuous keyboard zoom (E/Q) & camera panning (WASD / Arrow keys)
+      // Smooth continuous keyboard zoom when holding E (zoom in) or Q (zoom out)
       if (keysHeldRef.current.has('KeyE')) {
         const curZoom = cameraRef.current.zoom;
         const newZoom = Math.min(18.0, curZoom * (1 + 1.8 * rawDt));
@@ -637,20 +600,6 @@ export default function App() {
         setZoomLevel(newZoom);
       }
 
-      const panSpeed = (keysHeldRef.current.has('Shift') ? 680 : 340) / Math.max(0.08, cameraRef.current.zoom);
-      let panDx = 0;
-      let panDy = 0;
-      if (keysHeldRef.current.has('PanLeft')) panDx -= 1;
-      if (keysHeldRef.current.has('PanRight')) panDx += 1;
-      if (keysHeldRef.current.has('PanUp')) panDy -= 1;
-      if (keysHeldRef.current.has('PanDown')) panDy += 1;
-      if (panDx !== 0 || panDy !== 0) {
-        if (followRef.current) setFollowSelected(false);
-        const len = Math.hypot(panDx, panDy);
-        cameraRef.current.x += (panDx / len) * panSpeed * rawDt;
-        cameraRef.current.y += (panDy / len) * panSpeed * rawDt;
-      }
-
       // Smoothly track selected body if Follow is active
       if (followRef.current && selectedIdRef.current !== null) {
         const target = sim.bodies.find((b) => b.id === selectedIdRef.current);
@@ -660,36 +609,25 @@ export default function App() {
         }
       }
 
-      // Refresh trajectory prediction or circular orbit preview
+      // Refresh trajectory prediction immediately on drag start and at ~30 Hz while active
       if (
         slingshotRef.current.active &&
         (slingshotRef.current.predictedPath.length === 0 || (totalFrameTick & 1) === 0)
       ) {
         const sl = slingshotRef.current;
-        const isOrbit = launchModeRef.current === 'orbit' || keysHeldRef.current.has('Shift');
-        if (isOrbit) {
-          const orb = computeCircularOrbit(sim.bodies, sl.startWorldX, sl.startWorldY);
-          sl.orbitPreview = orb
-            ? { cx: orb.target.x, cy: orb.target.y, r: orb.orbitRadius, targetName: orb.target.name }
-            : null;
-          sl.predictedPath = [];
-          sl.impactPoint = null;
-        } else {
-          sl.orbitPreview = null;
-          const dragScale = 1.35 * Math.max(1.0, Math.sqrt(cameraRef.current.zoom));
-          const vx = (sl.startWorldX - sl.currWorldX) * dragScale;
-          const vy = (sl.startWorldY - sl.currWorldY) * dragScale;
-          const pred = predictTrajectory(
-            sim.bodies,
-            sl.startWorldX,
-            sl.startWorldY,
-            vx,
-            vy,
-            launchRadiusRef.current
-          );
-          sl.predictedPath = pred.path;
-          sl.impactPoint = pred.impactPoint;
-        }
+        const dragScale = 1.35 * Math.max(1.0, Math.sqrt(cameraRef.current.zoom));
+        const vx = (sl.startWorldX - sl.currWorldX) * dragScale;
+        const vy = (sl.startWorldY - sl.currWorldY) * dragScale;
+        const pred = predictTrajectory(
+          sim.bodies,
+          sl.startWorldX,
+          sl.startWorldY,
+          vx,
+          vy,
+          launchRadiusRef.current
+        );
+        sl.predictedPath = pred.path;
+        sl.impactPoint = pred.impactPoint;
       }
 
       const w = window.innerWidth;
@@ -869,7 +807,6 @@ export default function App() {
           currWorldY: world.y,
           predictedPath: [],
           impactPoint: null,
-          orbitPreview: null,
         };
         interactionRef.current = {
           mode: 'slingshot',
@@ -989,26 +926,8 @@ export default function App() {
         e.clientX - inter.startClientX,
         e.clientY - inter.startClientY
       );
-      const isOrbitMode = launchModeRef.current === 'orbit' || e.shiftKey;
 
-      if (isOrbitMode) {
-        const orb = computeCircularOrbit(simRef.current.bodies, sl.startWorldX, sl.startWorldY);
-        const newBody = createBody({
-          id: simRef.current.nextId++,
-          type: launchTypeRef.current,
-          x: sl.startWorldX,
-          y: sl.startWorldY,
-          vx: orb ? orb.vx : 0,
-          vy: orb ? orb.vy : 0,
-          radius: launchRadiusRef.current,
-          massScale: massScaleRef.current,
-        });
-        simRef.current.bodies.push(newBody);
-        setSelectedId(newBody.id);
-        syncSelectionTelemetry(newBody);
-        setBodyCount(simRef.current.bodies.length);
-        showToast(orb ? `${newBody.name} placed in ${orb.target.name} orbit` : `Spawned ${newBody.name}`);
-      } else if (dragDistPx < 4) {
+      if (dragDistPx < 4) {
         setSelectedId(null);
         syncSelectionTelemetry(null);
         setFollowSelected(false);
@@ -1080,7 +999,6 @@ export default function App() {
       slingshotRef.current.active = false;
       slingshotRef.current.predictedPath = [];
       slingshotRef.current.impactPoint = null;
-      slingshotRef.current.orbitPreview = null;
     }
 
     longPressTriggeredRef.current = false;
@@ -1315,7 +1233,7 @@ export default function App() {
             <BodyGlyph type={activeArch.type} size={18} className="shrink-0" />
             <span className="truncate">
               {activeArch.label}
-              {launchMode === 'volley' ? ' 6x' : launchMode === 'orbit' ? ' Orbit' : ''}
+              {launchMode === 'volley' ? ' 6x' : ''}
             </span>
             <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
@@ -1533,24 +1451,13 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLaunchMode('volley')}
-                className={`min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   launchMode === 'volley'
                     ? 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
                     : 'text-slate-400 border border-transparent'
                 }`}
               >
                 Volley 6x
-              </button>
-              <button
-                type="button"
-                onClick={() => setLaunchMode('orbit')}
-                className={`min-h-[36px] px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  launchMode === 'orbit'
-                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/35'
-                    : 'text-slate-400 border border-transparent'
-                }`}
-              >
-                Orbit
               </button>
             </div>
           </div>
@@ -2093,25 +2000,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setLaunchMode('volley')}
-                      className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         launchMode === 'volley'
                           ? 'bg-amber-500/20 text-amber-200 border border-amber-400/35'
                           : 'text-slate-400 hover:text-slate-200 border border-transparent'
                       }`}
                     >
                       Volley 6x
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLaunchMode('orbit')}
-                      title="Click anywhere to place into circular orbit"
-                      className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                        launchMode === 'orbit'
-                          ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/35'
-                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                      }`}
-                    >
-                      Orbit
                     </button>
                   </div>
                 </div>
@@ -2153,7 +2048,7 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800/90 shrink-0">
-                  <span>Q/E zoom · WASD pan · Shift+Click orbit · X shatter</span>
+                  <span>Q / E zoom · Right-drag / Alt+drag pan · Scroll zoom</span>
                   <span className="font-mono-tech text-slate-300">
                     {previewMass < 10
                       ? previewMass.toFixed(1)

@@ -208,17 +208,6 @@ export const BODY_TYPE_META: Record<
 };
 
 export const CRUST_BINS = 96;
-export const MAX_CRATERS = 8;
-
-export interface CraterStamp {
-  lx: number; // local 3D unit sphere X
-  ly: number; // local 3D unit sphere Y
-  lz: number; // local 3D unit sphere Z
-  radius: number; // angular radius on unit sphere [0.06..0.75]
-  depth: number; // [0.05..0.55]
-  heat: number; // [0..2.0] incandescent magma heat inside bowl
-  age: number; // seconds since impact
-}
 
 export interface CelestialBody {
   id: number;
@@ -285,9 +274,6 @@ export interface CelestialBody {
 
   // Continuous soft-body contact & Roche disruption state
   activeContactId: number | null;
-  craters: CraterStamp[];
-  fragCooldown: number; // brief grace window after shattering so siblings clear cleanly
-  antipodalArmed: boolean;
   emitAccum: number;
   spallAccum: number;
   rocheAccum: number;
@@ -339,7 +325,7 @@ export type PresetId = 'earth' | 'solar' | 'empty' | 'system' | 'binary' | 'rogu
 
 export type QualityPreset = 'low' | 'high';
 
-export type LaunchMode = 'single' | 'volley' | 'orbit';
+export type LaunchMode = 'single' | 'volley';
 
 export interface CameraState {
   x: number;
@@ -355,7 +341,6 @@ export interface SlingshotState {
   currWorldY: number;
   predictedPath: Array<{ x: number; y: number }>;
   impactPoint: { x: number; y: number; bodyId: number } | null;
-  orbitPreview: { cx: number; cy: number; r: number; targetName: string } | null;
 }
 
 export interface InspectorTelemetry {
@@ -371,7 +356,6 @@ export interface InspectorTelemetry {
   heatScalar: number;
   deformationPct: number;
   fracturePct: number;
-  cratersCount: number;
   lifePct: number;
   lifeStatus: string;
   color: string;
@@ -381,7 +365,6 @@ export interface SimulationState {
   bodies: CelestialBody[];
   particles: VisualParticle[];
   shockwaves: ShockwaveRing[];
-  activeContacts: Set<number>;
   nextId: number;
   simTime: number;
   starPos: { x: number; y: number };

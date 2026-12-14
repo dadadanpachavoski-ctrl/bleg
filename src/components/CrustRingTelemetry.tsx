@@ -129,7 +129,7 @@ export function CrustRingTelemetry({ body, tempHistory }: CrustRingTelemetryProp
           )}
         </div>
         <div className="text-[10px] text-slate-500 mt-1">
-          Crust Ring · 96-bin · {body.craters.length} 3D craters
+          Crust Ring · 96-bin profile
         </div>
       </div>
     </div>

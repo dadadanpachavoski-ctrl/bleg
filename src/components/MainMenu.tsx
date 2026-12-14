@@ -292,7 +292,7 @@ export function MainMenu({
                     </span>
                   </div>
                   <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                    CAS sharpening, 3D parallax clouds &amp; shadows, Rayleigh limb scattering, 3D crater relief, SDO solar granulation &amp; prominence arches, and catastrophic core-mantle shattering.
+                    Crisp CAS sharpening, high-resolution oceans, reefs, river networks &amp; cloud shadows, SDO solar granulation &amp; diffraction spikes, and 3× impact debris.
                   </p>
                 </button>
 
